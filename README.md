@@ -247,7 +247,7 @@ Generate a token with `openssl rand -hex 32`. Anyone who holds it can control th
 |---|---|
 | `GET /api/health` | `{"ok": true, "ready": true, "stalled": false, "stalls": 0, "lastStallAt": null, "lastError": null}`. No token needed. `ready` is false while the bot is still connecting. `stalled` is true while a player is stuck; `stalls` and `lastStallAt` count past ones, so a monitor can see a stall that already recovered |
 | `GET /api/users/:userId/voice` | The server and voice channel a user is in, or `404`. `matches` lists every server if they're in voice in several |
-| `GET /api/guilds/:guildId/status` | Connected channel, now playing (title, url, duration, position, requester), paused, loop, volume, and the first 25 queued songs plus the total |
+| `GET /api/guilds/:guildId/status` | Connected channel, now playing (title, url, duration, position, requester), paused, loop, volume, the first 25 queued songs plus the total, and `audio`: the audio player and voice connection states and how many seconds of audio actually went out. Poll it twice while a song plays: if `audio.playedSeconds` doesn't move, no audio is reaching Discord |
 | `POST /api/play` | Queue a song, playlist, link or search. Joins voice like `/play` |
 | `POST /api/guilds/:guildId/pause` | Pause |
 | `POST /api/guilds/:guildId/resume` | Resume (joins the user's voice channel if the bot isn't connected) |

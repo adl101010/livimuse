@@ -617,7 +617,8 @@ export default class {
           stateTransitions.shift();
         }
 
-        debug(`Voice connection state changed: ${oldState.status} -> ${newState.status}`);
+        // LiviMuse: always logged (upstream only at debug level), so a voice drop shows up.
+        console.log(`[livimuse voice] guild ${this.guildId}: connection ${oldState.status} -> ${newState.status}`);
 
         if (this.voiceConnection === voiceConnection
           && newState.status === VoiceConnectionStatus.Ready
@@ -996,6 +997,15 @@ export default class {
     }
 
     const {audioPlayer} = this;
+    // LiviMuse: log audio player state changes, so a silent player shows which state it's stuck in.
+    if (audioPlayer.listeners('stateChange').length === 0) {
+      audioPlayer.on('stateChange', (oldState, newState) => {
+        if (oldState.status !== newState.status) {
+          console.log(`[livimuse audio] guild ${this.guildId}: player ${oldState.status} -> ${newState.status}`);
+        }
+      });
+    }
+
     if (audioPlayer.listeners('error').length === 0) {
       audioPlayer.on('error', error => {
         // The voice library transitions failed resources to Idle after emitting

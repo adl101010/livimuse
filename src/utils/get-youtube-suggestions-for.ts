@@ -2,6 +2,8 @@ import got from 'got';
 
 const getYouTubeSuggestionsFor = async (query: string): Promise<string[]> => {
   const [_, suggestions] = await got('https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=', {
+    // LiviMuse: never wait forever (got has no default timeout).
+    timeout: {request: 5000},
     searchParams: {
       client: 'firefox',
       ds: 'yt',

@@ -76,6 +76,10 @@ export default class {
 
     this.got = got.extend({
       prefixUrl: 'https://www.googleapis.com/youtube/v3/',
+      // LiviMuse: got has no timeout by default, so a request on a silently dead
+      // connection waited forever and /play never answered. Each attempt now gives
+      // up after 15s; got's usual retries still apply.
+      timeout: {request: 15_000},
       searchParams: {
         key: this.youtubeKey,
         responseType: 'json',

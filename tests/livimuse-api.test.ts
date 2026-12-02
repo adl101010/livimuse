@@ -66,6 +66,7 @@ const makePlayer = () => {
     disconnect: vi.fn(),
     forward: vi.fn().mockResolvedValue(undefined),
     getCurrent: vi.fn(() => state.current),
+    getPlaybackProgress: vi.fn(() => ({audio: 'playing', playedMs: 41_600, resource: {}})),
     getPosition: vi.fn(() => 12),
     getQueue: vi.fn(() => state.queue),
     getVolume: vi.fn(() => 40),
@@ -77,7 +78,7 @@ const makePlayer = () => {
     state,
     status: STATUS.IDLE as STATUS,
     stop: vi.fn(),
-    voiceConnection: null as {joinConfig: {channelId: string}} | null,
+    voiceConnection: null as {joinConfig: {channelId: string}; state: {status: string}} | null,
   };
 
   return player;
@@ -351,7 +352,7 @@ describe('GET /api/guilds/:guildId/status', () => {
     player.state.current = makeSong('Now');
     player.state.queue = Array.from({length: 30}, (_, index) => makeSong(`Song ${index}`));
     player.status = STATUS.PAUSED;
-    player.voiceConnection = {joinConfig: {channelId: VC_A}};
+    player.voiceConnection = {joinConfig: {channelId: VC_A}, state: {status: 'ready'}};
     player.loopCurrentSong = true;
 
     const response = await call('GET', `/api/guilds/${GUILD_A}/status`);
@@ -366,6 +367,7 @@ describe('GET /api/guilds/:guildId/status', () => {
       voiceChannel: {id: VC_A},
       volume: 40,
     });
+    expect(response.body.audio).toEqual({connection: 'ready', playedSeconds: 42, player: 'playing'});
     expect(response.body.queue.total).toBe(30);
     expect(response.body.queue.items).toHaveLength(25);
   });
@@ -523,7 +525,7 @@ describe('playback controls', () => {
     player.state.current = makeSong('Now');
     player.state.queue = [makeSong('Next')];
     player.status = STATUS.PLAYING;
-    player.voiceConnection = {joinConfig: {channelId: VC_A}};
+    player.voiceConnection = {joinConfig: {channelId: VC_A}, state: {status: 'ready'}};
 
     return player;
   };
