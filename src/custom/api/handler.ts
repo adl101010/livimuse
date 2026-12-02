@@ -202,6 +202,7 @@ const voiceChannelOf = (guild: Guild, player: Player) => {
 export const describeStatus = (guild: Guild, player: Player) => {
   const current = player.getCurrent();
   const queue = player.getQueue();
+  const progress = player.getPlaybackProgress();
 
   return {
     guildId: guild.id,
@@ -213,6 +214,13 @@ export const describeStatus = (guild: Guild, player: Player) => {
       ? {...describeSong(current), positionSeconds: player.getPosition(), thumbnailUrl: current.thumbnailUrl}
       : null,
     loop: {song: player.loopCurrentSong, queue: player.loopCurrentQueue},
+    // Which layer is doing what. Poll twice: if playedSeconds doesn't move while
+    // status says playing, no audio is reaching Discord.
+    audio: {
+      player: progress.audio,
+      connection: player.voiceConnection?.state.status ?? null,
+      playedSeconds: Math.round(progress.playedMs / 1000),
+    },
     volume: player.getVolume(),
     queue: {
       total: queue.length,

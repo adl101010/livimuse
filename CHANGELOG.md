@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Time out YouTube API requests after 15 seconds (search suggestions after 5), so a dead connection can't leave `/play` waiting forever with no reply.
+- Abandon a now-playing card edit that is still pending after 15 seconds, so one stuck edit can't freeze the card and block reposts and buttons.
+- Log Discord rate limits, voice connection state changes and audio player state changes, and report the audio and voice state on the control API's status route.
+- The stall watchdog no longer starts a second skip while the first is still running.
+
 - Recover when an audio stream fails after playback began, instead of only logging it: the stream is ended, FFmpeg stopped and the partial cache file dropped, so the queue moves on. The log now names the song, position, stream and error code, and preload failures are labelled as preloads.
 - Add a stall watchdog (`LIVIMUSE_STALL_SECONDS`, default 15) that skips a song whose audio stops moving, and report stalls on the control API's health route.
 

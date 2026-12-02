@@ -69,6 +69,8 @@ export const startWatchdog = (client: Client, lookup: (guildId: string) => Playe
 
   started = true;
   const isStalled = createStallDetector(limit);
+  // A skip that hangs must not have more piled on top of it.
+  const skipping = new Set<string>();
 
   setInterval(() => {
     for (const guild of client.guilds.cache.values()) {
@@ -80,11 +82,21 @@ export const startWatchdog = (client: Client, lookup: (guildId: string) => Playe
       const player = lookup(guild.id);
 
       if (isStalled(guild.id, player, Date.now())) {
-        console.error(`[livimuse watchdog] guild ${guild.id}: stalled at ${prettyTime(player.getPosition())} on "${player.getCurrent()?.title ?? 'unknown'}", skipping`);
+        if (skipping.has(guild.id)) {
+          console.error(`[livimuse watchdog] guild ${guild.id}: still stalled, and the previous skip hasn't finished`);
+          continue;
+        }
 
-        player.skipStalledTrack().catch((error: unknown) => {
-          console.error(`[livimuse watchdog] guild ${guild.id}: couldn't skip: ${error instanceof Error ? error.message : String(error)}`);
-        });
+        console.error(`[livimuse watchdog] guild ${guild.id}: stalled at ${prettyTime(player.getPosition())} on "${player.getCurrent()?.title ?? 'unknown'}", skipping`);
+        skipping.add(guild.id);
+
+        player.skipStalledTrack()
+          .catch((error: unknown) => {
+            console.error(`[livimuse watchdog] guild ${guild.id}: couldn't skip: ${error instanceof Error ? error.message : String(error)}`);
+          })
+          .finally(() => {
+            skipping.delete(guild.id);
+          });
       }
     }
   }, CHECK_MS).unref();

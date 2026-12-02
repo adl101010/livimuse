@@ -41,6 +41,7 @@ import {clearVoiceStatus, startVoiceStatus} from '../voice-status.js';
 import {startPreloading} from '../preload.js';
 import {startTidying} from '../tidy.js';
 import {startWatchdog} from '../watchdog.js';
+import {startDiagnostics} from '../diagnostics.js';
 import ApiServer from '../api/server.js';
 import {castSkipVote, clearSkipVotes} from '../vote-skip.js';
 import {startYtDlpUpdates} from '../yt-dlp-updates.js';
@@ -88,6 +89,7 @@ export default class implements Command {
     startPreloading(client, guildId => playerManager.get(guildId));
     startTidying(client);
     startWatchdog(client, guildId => playerManager.get(guildId));
+    startDiagnostics(client);
     apiServer.start();
   }
 

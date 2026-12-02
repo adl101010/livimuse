@@ -17,6 +17,7 @@ import {buildPlayingMessageEmbed} from '../utils/build-embed.js';
 import {truncate} from '../utils/string.js';
 import {prettyTime} from '../utils/time.js';
 import {messages} from './messages.js';
+import {settleWithin, TIMED_OUT} from './settle-within.js';
 import {controlIds} from './control-ids.js';
 import {skipVoteProgress} from './vote-skip.js';
 import {cardRefreshMs, describeSettings, repostAfterMessages, repostQuietMs, upNextCount} from './settings.js';
@@ -186,16 +187,24 @@ export const retireCard = async (guildId: string): Promise<void> => {
   await card.message.edit({components: []}).catch(() => undefined);
 };
 
+// An edit discord.js is still holding (for example waiting out a rate limit) is
+// abandoned after this long, so one stuck edit can't freeze the card and block
+// reposts and button presses, which all wait for the current edit.
+const EDIT_TIMEOUT_MS = 15_000;
+
 const editCard = async (guildId: string, card: LiveCard, player: Player) => {
   try {
     if (player.getCurrent()) {
       card.lastState = cardState(player);
-      await card.message.edit(buildCard(player));
+
+      if (await settleWithin(card.message.edit(buildCard(player)), EDIT_TIMEOUT_MS) === TIMED_OUT) {
+        log('edit still pending after 15s, moving on', {message: card.message.id});
+      }
     } else {
       // Queue finished: leave the last song up, without buttons.
       log('queue finished, removing buttons', {message: card.message.id});
       forgetCard(guildId);
-      await card.message.edit({components: []});
+      await settleWithin(card.message.edit({components: []}), EDIT_TIMEOUT_MS);
     }
   } catch (error: unknown) {
     // Deleted, ephemeral, or no longer editable.
