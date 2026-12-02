@@ -40,6 +40,7 @@ import {assertDj, isDj} from '../permissions.js';
 import {clearVoiceStatus, startVoiceStatus} from '../voice-status.js';
 import {startPreloading} from '../preload.js';
 import {startTidying} from '../tidy.js';
+import {startWatchdog} from '../watchdog.js';
 import ApiServer from '../api/server.js';
 import {castSkipVote, clearSkipVotes} from '../vote-skip.js';
 import {startYtDlpUpdates} from '../yt-dlp-updates.js';
@@ -86,6 +87,7 @@ export default class implements Command {
     startVoiceStatus(client, guildId => playerManager.get(guildId));
     startPreloading(client, guildId => playerManager.get(guildId));
     startTidying(client);
+    startWatchdog(client, guildId => playerManager.get(guildId));
     apiServer.start();
   }
 

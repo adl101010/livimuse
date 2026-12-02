@@ -150,7 +150,8 @@ const flushAsyncWork = async () => {
   }
 };
 
-const makeFfmpegCommand = ({deferProcessResult = false, emptyOutput = false, hangOutput = false, headerOnlyOutput = false, startupError, startupErrorAfterOutput}: {
+const makeFfmpegCommand = ({deferProcessResult = false, emptyOutput = false, hangOutput = false, headerOnlyOutput = false, keepRunning = false, startupError, startupErrorAfterOutput}: {
+  keepRunning?: boolean;
   deferProcessResult?: boolean;
   emptyOutput?: boolean;
   hangOutput?: boolean;
@@ -182,6 +183,10 @@ const makeFfmpegCommand = ({deferProcessResult = false, emptyOutput = false, han
       if (!emptyOutput) {
         destination.write(Buffer.from([headerOnlyOutput ? 2 : 1]));
       }
+      if (keepRunning) {
+        return destination;
+      }
+
       destination.end();
       if (deferProcessResult) {
         return destination;
@@ -1664,5 +1669,52 @@ describe('bounded media cache identity', () => {
     entries.set(fileCache.getEntryFor.mock.calls[1][0], {path: '/cache/complete.webm', generation: 'full'});
     (await getStream({...song, length: 180}, {seek: 60, to: 180})).destroy();
     expect(createReadStream).toHaveBeenLastCalledWith(expect.objectContaining({url: '/cache/complete.webm', ffmpegInputOptions: ['-ss', '60', '-to', '180']}));
+  });
+});
+
+describe('LiviMuse: a stream failing after playback began', () => {
+  const start = async (options: {cache?: boolean; kind?: 'playback' | 'preload'}) => {
+    const command = makeFfmpegCommand({keepRunning: true});
+    dependencyMocks.ffmpeg.mockImplementation(() => command);
+    const cacheStream = new PassThrough();
+    const fileCache = {createWriteStream: vi.fn(() => cacheStream)};
+    const player = new Player(fileCache as never, GUILD_ID);
+    const stream = await (player as unknown as {
+      createReadStream(input: object): Promise<Readable>;
+    }).createReadStream({cacheKey: 'key', title: 'No Scrubs', url: 'https://media.example/audio.webm', ...options});
+
+    return {cacheStream, command, stream};
+  };
+
+  const prematureClose = () => Object.assign(new Error('Premature close'), {code: 'ERR_STREAM_PREMATURE_CLOSE'});
+
+  it('ends what the player is reading and stops FFmpeg, so the queue can move on', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const {cacheStream, command, stream} = await start({cache: true});
+    const closed = new Promise<void>(resolve => {
+      stream.once('close', () => {
+        resolve();
+      });
+    });
+
+    stream.emit('error', prematureClose());
+    await closed;
+
+    expect(stream.destroyed).toBe(true);
+    expect(command.kill).toHaveBeenCalledWith('SIGKILL');
+    expect(cacheStream.destroyed).toBe(true);
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('"No Scrubs"'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('stream=returned, code=ERR_STREAM_PREMATURE_CLOSE'));
+  });
+
+  it('labels a failed preload as a preload, not as playback', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const {stream} = await start({cache: true, kind: 'preload'});
+
+    stream.emit('error', prematureClose());
+
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('[livimuse preload] failed: No Scrubs'));
+    expect(error).not.toHaveBeenCalledWith(expect.stringContaining('Playback buffer failed'));
   });
 });

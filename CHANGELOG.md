@@ -6,6 +6,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Recover when an audio stream fails after playback began, instead of only logging it: the stream is ended, FFmpeg stopped and the partial cache file dropped, so the queue moves on. The log now names the song, position, stream and error code, and preload failures are labelled as preloads.
+- Add a stall watchdog (`LIVIMUSE_STALL_SECONDS`, default 15) that skips a song whose audio stops moving, and report stalls on the control API's health route.
+
 - Ask yt-dlp for YouTube's `visionos` player client by default. With only a Node runtime it picked the TV client, and YouTube now answers some of those links with 403 when FFmpeg opens them. Override or turn it off with `YT_DLP_YOUTUBE_EXTRACTOR_ARGS` (empty string passes nothing); SoundCloud is never affected. The effective value is logged at startup.
 
 ## [2.11.8] - 2026-09-20

@@ -12,6 +12,7 @@ import type Player from '../../services/player.js';
 import {MediaSource, STATUS} from '../../services/player-types.js';
 import type {QueuedSong} from '../../services/player-types.js';
 import {messages} from '../messages.js';
+import {playbackHealth} from '../playback-health.js';
 import {ApiInteraction, type SendableChannel} from './interaction.js';
 
 export const MAX_BODY_BYTES = 16 * 1024;
@@ -640,7 +641,7 @@ export const createApiHandler = (deps: ApiDeps) => {
       path = new URL(req.url ?? '/', 'http://localhost').pathname.replace(/\/+$/, '') || '/';
 
       if (path === '/api/health') {
-        respond(200, {ok: true, ready: deps.client.isReady()});
+        respond(200, {ok: true, ready: deps.client.isReady(), ...playbackHealth()});
         return;
       }
 

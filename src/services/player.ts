@@ -37,6 +37,7 @@ import {buildPlayingMessageEmbed} from '../utils/build-embed.js';
 import {getSoundCloudMediaSource, getYouTubeMediaSource, YtDlpMediaUnavailableError} from '../utils/yt-dlp.js';
 import {Setting} from '@prisma/client';
 import {trackCard, withControls} from '../custom/controls.js';
+import {recordStreamFailure, type StreamKind} from '../custom/playback-health.js';
 
 export {DEFAULT_VOLUME, MediaSource, STATUS};
 export type {AgeRestrictedFallbackResolver, PlayerEvents, QueuedPlaylist, QueuedSong, SongMetadata};
@@ -512,6 +513,27 @@ export default class {
     return this.voiceActivityVolumeTarget ?? this.volume ?? this.defaultVolume;
   }
 
+  // LiviMuse: what the stall watchdog watches. playedMs only grows while real audio goes out.
+  getPlaybackProgress() {
+    return {
+      resource: this.audioResource,
+      playedMs: this.audioResource?.playbackDuration ?? 0,
+      audio: this.audioPlayer?.state.status ?? null,
+    };
+  }
+
+  // LiviMuse: give up on a song that stopped producing audio and move on, as if it had ended.
+  async skipStalledTrack(): Promise<void> {
+    this.stopAudioPlayer(true);
+
+    if (this.canGoForward(1)) {
+      await this.forward(1);
+      return;
+    }
+
+    await this.finishQueue();
+  }
+
   // LiviMuse: download and convert a song into the file cache ahead of time, the
   // way getStream would on first play, without touching the audio player.
   // Returns false when the song isn't cacheable or is already cached.
@@ -549,7 +571,7 @@ export default class {
 
     ffmpegInputOptions.push('-to', to.toString());
 
-    const stream = await this.createReadStream({url: mediaSource.url, cacheKey, ffmpegInputOptions, cache: true});
+    const stream = await this.createReadStream({url: mediaSource.url, cacheKey, ffmpegInputOptions, cache: true, kind: 'preload', title: song.title});
 
     // Read the output to the end (and discard it) so ffmpeg finishes and the cache entry is saved.
     await new Promise<void>(resolve => {
@@ -876,7 +898,7 @@ export default class {
     }
 
     if (song.source === MediaSource.HLS) {
-      return this.createReadStream({url: song.url, cacheKey: song.url});
+      return this.createReadStream({url: song.url, cacheKey: song.url, title: song.title});
     }
 
     let ffmpegInput: string | null;
@@ -929,6 +951,7 @@ export default class {
         cacheKey,
         ffmpegInputOptions,
         cache: shouldCacheVideo,
+        title: song.title,
       });
     } catch (error: unknown) {
       if (cachedEntry
@@ -1158,7 +1181,18 @@ export default class {
     return ['-headers', `${headerLines}\r\n`];
   }
 
-  private async createReadStream(options: {url: string; cacheKey: string; ffmpegInputOptions?: string[]; cache?: boolean}): Promise<Readable> {
+  // LiviMuse: say which stream failed, for what, and where in the song.
+  private reportStreamFailure(error: unknown, source: string, kind: StreamKind, title?: string): void {
+    const code = typeof error === 'object' && error !== null && 'code' in error ? String((error as {code: unknown}).code) : null;
+    const prefix = kind === 'preload'
+      ? `[livimuse preload] failed: ${title ?? 'unknown'}:`
+      : `Playback buffer failed after playback began for guild ${this.guildId} at ${this.positionInSeconds}s of "${title ?? 'unknown'}":`;
+
+    console.error(`${prefix} ${sanitizeFfmpegError(error)} (stream=${source}, code=${code ?? 'none'}, guild=${this.guildId})`);
+    recordStreamFailure({kind, stream: source, code});
+  }
+
+  private async createReadStream(options: {url: string; cacheKey: string; ffmpegInputOptions?: string[]; cache?: boolean; kind?: StreamKind; title?: string}): Promise<Readable> {
     return new Promise((resolve, reject) => {
       const capacitor = new WriteStream();
       const startupProbeStream = capacitor.createReadStream();
@@ -1180,6 +1214,7 @@ export default class {
       let startupSettled = false;
       let startupTimedOut = false;
       let startupTimeout: NodeJS.Timeout | undefined;
+      let bufferFailed = false;
 
       const cleanupStartupListeners = () => {
         if (startupTimeout) {
@@ -1257,14 +1292,32 @@ export default class {
         }
       };
 
-      const onBufferError = (error: unknown) => {
+      // LiviMuse: after playback began, a failed stream must end what the player is
+      // reading. Only logging it (as upstream does) can leave a silent, stuck player.
+      const onBufferError = (source: string) => (error: unknown) => {
         if (!startupSettled) {
           rejectStartup(new FfmpegStartupError(error));
           return;
         }
 
-        console.error(`Playback buffer failed after playback began for guild ${this.guildId}: ${sanitizeFfmpegError(error)}`);
+        // Ending the streams below can raise further errors; handle the first only.
+        if (bufferFailed) {
+          return;
+        }
+
+        bufferFailed = true;
+        this.reportStreamFailure(error, source, options.kind ?? 'playback', options.title);
+        // A partly written cache file must never be replayed as the whole song.
         destroyCacheWrite();
+        stream.kill('SIGKILL');
+
+        if (!capacitor.writableEnded) {
+          capacitor.end();
+        }
+
+        if (!returnedStream.destroyed) {
+          returnedStream.destroy();
+        }
       };
 
       const onCacheWriteError = (error: unknown) => {
@@ -1280,7 +1333,8 @@ export default class {
         .on('error', error => {
           destroyCacheWrite();
 
-          if (hasReturnedStreamClosed) {
+          // A buffer failure already killed FFmpeg and reported the cause.
+          if (hasReturnedStreamClosed || bufferFailed) {
             return;
           }
 
@@ -1304,10 +1358,10 @@ export default class {
         })
         .on('end', onFfmpegEnd);
 
-      capacitor.on('error', onBufferError);
-      startupProbeStream.on('error', onBufferError);
-      returnedStream.on('error', onBufferError);
-      opusProbe.on('error', onBufferError);
+      capacitor.on('error', onBufferError('capacitor'));
+      startupProbeStream.on('error', onBufferError('startupProbe'));
+      returnedStream.on('error', onBufferError('returned'));
+      opusProbe.on('error', onBufferError('opusProbe'));
       cacheReadStream?.on('error', onCacheWriteError);
       cacheReadStream?.once('end', () => {
         cacheReadEnded = true;
