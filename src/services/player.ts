@@ -998,7 +998,7 @@ export default class {
 
     const {audioPlayer} = this;
     // LiviMuse: log audio player state changes, so a silent player shows which state it's stuck in.
-    if (audioPlayer.listenerCount('stateChange') === 0) {
+    if (audioPlayer.listeners('stateChange').length === 0) {
       audioPlayer.on('stateChange', (oldState, newState) => {
         if (oldState.status !== newState.status) {
           console.log(`[livimuse audio] guild ${this.guildId}: player ${oldState.status} -> ${newState.status}`);
