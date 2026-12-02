@@ -191,6 +191,7 @@ All are optional. Change a value, then restart the container.
 | `LIVIMUSE_REPOST_QUIET_SECONDS` | `5` | How long chat must be quiet before reposting |
 | `LIVIMUSE_UP_NEXT_COUNT` | `3` | Songs listed under "Up next" (`0` hides it, max `10`) |
 | `LIVIMUSE_VOICE_STATUS` | `true` | Show the song under the voice channel name |
+| `LIVIMUSE_STALL_SECONDS` | `15` | If a song's audio stops moving this long while playing, skip it (`0` = off, minimum `5`). A song still loading gets at least 90 seconds. Logged as `[livimuse watchdog]` |
 | `LIVIMUSE_PRELOAD_NEXT` | `true` | Prepare the next song while the current one plays |
 | `LIVIMUSE_TIDY_SECONDS` | `60` | Delete plain-text confirmations after this long (`0` = keep them) |
 | `YT_DLP_YOUTUBE_EXTRACTOR_ARGS` | `youtube:player_client=visionos` | Passed to yt-dlp as `--extractor-args` for YouTube only (never SoundCloud). YouTube rejects the links of yt-dlp's default TV client for some videos with a 403, and `visionos` avoids that. YouTube breaks clients from time to time, so when it does, change this value and recreate the container; no rebuild needed. Set it to an empty string to pass nothing and let yt-dlp choose. The effective value is logged at startup |
@@ -244,7 +245,7 @@ Generate a token with `openssl rand -hex 32`. Anyone who holds it can control th
 
 | Route | What it does |
 |---|---|
-| `GET /api/health` | `{"ok": true, "ready": true}`. No token needed. `ready` is false while the bot is still connecting |
+| `GET /api/health` | `{"ok": true, "ready": true, "stalled": false, "stalls": 0, "lastStallAt": null, "lastError": null}`. No token needed. `ready` is false while the bot is still connecting. `stalled` is true while a player is stuck; `stalls` and `lastStallAt` count past ones, so a monitor can see a stall that already recovered |
 | `GET /api/users/:userId/voice` | The server and voice channel a user is in, or `404`. `matches` lists every server if they're in voice in several |
 | `GET /api/guilds/:guildId/status` | Connected channel, now playing (title, url, duration, position, requester), paused, loop, volume, and the first 25 queued songs plus the total |
 | `POST /api/play` | Queue a song, playlist, link or search. Joins voice like `/play` |

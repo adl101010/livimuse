@@ -75,6 +75,12 @@ export const apiBind = () => {
   return value === undefined || value === '' ? '0.0.0.0' : value;
 };
 
+// Skip a song whose audio hasn't moved for this long while playing. 0 = watchdog off.
+export const stallSeconds = () => {
+  const seconds = envNumber('LIVIMUSE_STALL_SECONDS', 15, 0, 600);
+  return seconds > 0 && seconds < 5 ? 5 : seconds;
+};
+
 export const describeSettings = () => [
   `card refresh ${cardRefreshMs() / 1000}s`,
   repostAfterMessages() === 0 ? 'repost off' : `repost after ${repostAfterMessages()} messages + ${repostQuietMs() / 1000}s quiet`,
@@ -82,6 +88,7 @@ export const describeSettings = () => [
   `vote skip >${voteSkipPercent()}%`,
   voiceStatusEnabled() ? 'voice status on' : 'voice status off',
   preloadNextEnabled() ? 'preload next on' : 'preload next off',
+  stallSeconds() === 0 ? 'watchdog off' : `watchdog ${stallSeconds()}s`,
   tidySeconds() === 0 ? 'tidy off' : `tidy after ${tidySeconds()}s`,
   apiToken() === '' ? 'api off' : `api on :${apiPort()}`,
   djRoleNames().length === 0 ? 'DJ role off' : `DJ role ${envList('LIVIMUSE_DJ_ROLE').join('/')}, open commands /${openCommands().join(' /')}`,

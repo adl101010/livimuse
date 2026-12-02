@@ -213,12 +213,12 @@ describe('health and authentication', () => {
   it('answers /api/health without a token and reports readiness', async () => {
     const ready = await call('GET', '/api/health', {token: null});
     expect(ready.status).toBe(200);
-    expect(ready.body).toEqual({ok: true, ready: true});
+    expect(ready.body).toEqual({lastError: null, lastStallAt: null, ok: true, ready: true, stalled: false, stalls: 0});
 
     world.ready.value = false;
     const notReady = await call('GET', '/api/health', {token: null});
     expect(notReady.status).toBe(200);
-    expect(notReady.body).toEqual({ok: true, ready: false});
+    expect(notReady.body).toMatchObject({ok: true, ready: false});
   });
 
   it('requires a bearer token on every other route', async () => {
