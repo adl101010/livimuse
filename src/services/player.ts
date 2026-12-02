@@ -1305,6 +1305,13 @@ export default class {
           return;
         }
 
+        // The startup probes are torn down once playback begins and don't feed what
+        // the player reads, so a late error from one must not cut a healthy song short.
+        if (source === 'startupProbe' || source === 'opusProbe') {
+          this.reportStreamFailure(error, source, options.kind ?? 'playback', options.title);
+          return;
+        }
+
         bufferFailed = true;
         this.reportStreamFailure(error, source, options.kind ?? 'playback', options.title);
         // A partly written cache file must never be replayed as the whole song.
